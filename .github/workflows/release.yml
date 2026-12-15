@@ -39,14 +39,17 @@ jobs:
       - uses: astral-sh/setup-uv@v7
       - uses: taiki-e/install-action@v2
         with:
-          tool: just
+          tool: just,protoc
       - if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install --yes --no-install-recommends
           cmake ninja-build git pkg-config libclang-dev clang
           libssl-dev libjson-c-dev libminiupnpc-dev libevent-dev libopus-dev
-          nasm libasound2-dev libudev-dev protobuf-compiler
+          nasm libasound2-dev libudev-dev
       - if: runner.os == 'macOS'
-        run: brew install cmake ninja git miniupnpc libevent opus json-c nasm protobuf openssl@3
+        # curl needs OpenSSL 3, and an Intel build reads the OpenSSL 4 headers libevent links into /usr/local
+        run: |
+          brew install cmake ninja git miniupnpc libevent opus json-c nasm openssl@3
+          brew unlink openssl@4
       - uses: actions/cache@v5
         with:
           path: ~/.local/share/katplay
