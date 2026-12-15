@@ -84,7 +84,7 @@ pub(crate) fn from_gamepads(gamepads: &[Gamepad]) -> Pad {
     gamepads
         .iter()
         .map(|gamepad| {
-            const BUTTONS: [(PadButton, u32); 15] = [
+            const BUTTONS: [(PadButton, u32); 16] = [
                 (PadButton::South, button::CROSS),
                 (PadButton::East, button::CIRCLE),
                 (PadButton::West, button::SQUARE),
@@ -100,6 +100,7 @@ pub(crate) fn from_gamepads(gamepads: &[Gamepad]) -> Pad {
                 (PadButton::Left, button::LEFT),
                 (PadButton::Right, button::RIGHT),
                 (PadButton::Home, button::PS),
+                (PadButton::Touchpad, button::TOUCHPAD),
             ];
             Pad {
                 buttons: home_chord(
@@ -206,7 +207,7 @@ mod tests {
     };
 
     fn gamepad(pressed: PadButton, left_y: f32, right_trigger: f32) -> Gamepad {
-        let mut buttons = [0.0; 17];
+        let mut buttons = [0.0; 18];
         buttons[pressed as usize] = 1.0;
         buttons[PadButton::RightTrigger as usize] = right_trigger;
         Gamepad {
@@ -298,6 +299,14 @@ mod tests {
         );
         assert_eq!(pad.right_trigger, 128);
         assert_eq!(from_gamepads(&[]), Pad::default());
+    }
+
+    #[test]
+    fn a_touchpad_click_presses_the_touchpad() {
+        assert_eq!(
+            from_gamepads(&[gamepad(PadButton::Touchpad, 0.0, 0.0)]).buttons,
+            button::TOUCHPAD
+        );
     }
 
     #[test]

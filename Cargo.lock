@@ -814,9 +814,9 @@ dependencies = [
 
 [[package]]
 name = "katui"
-version = "0.5.0"
+version = "0.6.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "fa45d93887cb17b9f41251bb7d14a1fd2c9e004408fc448222cf72834695eb67"
+checksum = "db6734b3103f218a923e677ca4461888adf3f01bde46863405d098fcfd11bda5"
 dependencies = [
  "katui-draw",
  "katui-game",
@@ -831,9 +831,9 @@ dependencies = [
 
 [[package]]
 name = "katui-draw"
-version = "0.5.0"
+version = "0.6.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "2ca143b0c2d04ff85c042daeeef709dc2f4b2cd69c8bdcff415e056994ee51cb"
+checksum = "4a94c62e2c4c068f3d24524d3021024fdd48e6a3fd5c68df9a9ed6543bba66c6"
 dependencies = [
  "cosmic-text",
  "katui-scene",
@@ -843,9 +843,9 @@ dependencies = [
 
 [[package]]
 name = "katui-game"
-version = "0.5.0"
+version = "0.6.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d9cd837f32bf9de3ce4842c8f0a95d5b3878bc814dc6ac077f1200db4cd504b5"
+checksum = "2b5936e5939ab1b40ed892a912c165e501199bbb0c7a1fb333f0ce92d1115a0b"
 dependencies = [
  "katui-draw",
  "katui-present",
@@ -856,18 +856,18 @@ dependencies = [
 
 [[package]]
 name = "katui-layout"
-version = "0.5.0"
+version = "0.6.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d062fb6fdb5a83ca4598cf6aa70db3b894205f28a543d9b1c465368c372c369f"
+checksum = "cca5dba605d9d8947e5c891d81433c58b3a34a952e2f42a0fc6f3f9ab8497eb9"
 dependencies = [
  "katui-scene",
 ]
 
 [[package]]
 name = "katui-present"
-version = "0.5.0"
+version = "0.6.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d46a3bfc74a34374f68e76840f760cda9dd60739d4bfb170546e2e37fbd0825f"
+checksum = "0c14ba64adf6fed77a5f3d9c3193e3e532eb0bc721896e4da7d2e0c9a76e5dd5"
 dependencies = [
  "katui-proto",
  "katui-scene",
@@ -875,9 +875,9 @@ dependencies = [
 
 [[package]]
 name = "katui-proto"
-version = "0.5.0"
+version = "0.6.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ba12dfeeb4ad482d8d8d9923ef97a121ca7f66c5e7d8236ce856caec6b17b2e4"
+checksum = "09661fffd97f86bda4a252394b8567be6f48429bc45be79ed7726dde28320242"
 dependencies = [
  "base64 0.22.1",
  "flate2",
@@ -886,9 +886,9 @@ dependencies = [
 
 [[package]]
 name = "katui-rt"
-version = "0.5.0"
+version = "0.6.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3248eba210bfaad0ad04aadcaf2da925962d155b60e9caab73cf3c595b1004f5"
+checksum = "4bca24dd2cb10abace33eba77715e3b8295243e717b585a77becb809c3ce8fe8"
 dependencies = [
  "crossterm_winapi",
  "gilrs",
@@ -903,9 +903,9 @@ dependencies = [
 
 [[package]]
 name = "katui-scene"
-version = "0.5.0"
+version = "0.6.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9bb6a0b0a2b11eda6284f6ac2cbf15c719988777b013812641ad5c1e688c10a7"
+checksum = "2ae20075ad43e6e619073416d75daa28e4d15f81bc5d9aa53a992cefdda6e67f"
 dependencies = [
  "unicode-segmentation",
  "unicode-width",
@@ -913,9 +913,9 @@ dependencies = [
 
 [[package]]
 name = "katui-ui"
-version = "0.5.0"
+version = "0.6.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "0374aabb582443c31a7b14db61c4ac487cd308494fa41e576bce3c7a7d32ada1"
+checksum = "518154b41bf732cb373e9b76967b0afce79e7a38b3869fa75764d09d5837a94f"
 dependencies = [
  "katui-draw",
  "katui-proto",
@@ -925,9 +925,9 @@ dependencies = [
 
 [[package]]
 name = "katui-widgets"
-version = "0.5.0"
+version = "0.6.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d82d6d9a119bd295fe07df1ceda7c107cc92c4dfd6f629ca5d08044abd2e5b8c"
+checksum = "c7ec4db478109c8865211737224c7f361e57940ae2e270f944badea4effb7af3"
 dependencies = [
  "katui-draw",
  "katui-proto",
