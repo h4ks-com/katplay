@@ -130,7 +130,7 @@ fn scan(seconds: Option<&str>) -> Result<(), Error> {
     let found = Arc::new(Mutex::new(Vec::new()));
     let reported = Arc::clone(&found);
     let log = Arc::new(Log::stderr());
-    let discovery = Discovery::start(Arc::clone(&log), move |consoles| {
+    let discovery = Discovery::start(&log, move |consoles| {
         if let Ok(mut reported) = reported.lock() {
             *reported = consoles;
         }

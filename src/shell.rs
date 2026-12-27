@@ -884,13 +884,14 @@ impl App for Shell {
         let log = Arc::new(Log::quiet());
         let found = waker.clone();
         std::thread::spawn(move || {
-            // the discovery lives as long as the app, so its thread parks here
-            if Discovery::start(log, move |consoles| {
+            // We bind the discovery so it runs as long as the app; its thread parks here, and
+            // park can return early, so we park again.
+            if let Ok(_discovery) = Discovery::start(&log, move |consoles| {
                 found.send(Message::told(Told::Consoles(consoles)));
-            })
-            .is_ok()
-            {
-                std::thread::park();
+            }) {
+                loop {
+                    std::thread::park();
+                }
             }
         });
         let latest = Arc::clone(&self.gamepads);
