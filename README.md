@@ -8,6 +8,10 @@ katplay is a PlayStation Remote Play client that streams your PS5 or PS4 into a 
 <a href="#install">Install</a> · <a href="#first-use">First use</a> · <a href="#controls">Controls</a>
 </p>
 
+<p align="center">
+<img src="docs/demo.webp" alt="A PS5 game streaming at 1080p in a terminal window, driven with a DualSense controller" width="960">
+</p>
+
 katplay finds the consoles on your network, wakes them from rest mode and lets
 you play them with sound, using a game controller or the keyboard. It shows the
 picture as real pixels in kitty, Ghostty, WezTerm and iTerm2, as sixel in other
