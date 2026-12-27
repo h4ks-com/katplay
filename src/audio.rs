@@ -142,12 +142,15 @@ fn play(queue: &Queue, stopped: &AtomicBool, faults: &Arc<Mutex<Vec<String>>>) {
 /// One output stream, made, fed and dropped on the thread that made it.
 struct Speaker {
     _stream: Stream,
-    samples: Arc<Mutex<VecDeque<i16>>>,
+    samples: Arc<Mutex<VecDeque<f32>>>,
+    convert: Convert,
+    /// The most device samples queued before the oldest make way: half a second.
+    queued: usize,
 }
 
 impl Speaker {
     /// Play interleaved 16-bit samples of `channels` channels at `rate`
-    /// frames a second.
+    /// frames a second, on the default device in the shape it plays best.
     fn open(channels: u32, rate: u32, faults: &Arc<Mutex<Vec<String>>>) -> Result<Self, Error> {
         let device = cpal::default_host()
             .default_output_device()
@@ -156,29 +159,21 @@ impl Speaker {
             .ok()
             .filter(|channels| *channels > 0)
             .ok_or_else(|| failed("the console sends no channels"))?;
-        // We play the console's samples as they come, so the device has to take its exact
-        // shape in a format we can write.
-        let range = device
-            .supported_output_configs()
-            .map_err(failed)?
-            .find(|range| {
-                usize::from(range.channels()) == channels
-                    && range.min_sample_rate() <= rate
-                    && rate <= range.max_sample_rate()
-                    && matches!(range.sample_format(), SampleFormat::I16 | SampleFormat::F32)
-            })
-            .ok_or_else(|| {
-                failed(format!(
-                    "the output device cannot play {channels} channels at {rate} Hz"
-                ))
-            })?;
-        let (channels, format) = (range.channels(), range.sample_format());
+        // Devices differ in rate, channels and format, so we play in the device's own shape and
+        // convert the console's sound to it.
+        let supported = device.default_output_config().map_err(failed)?;
+        let format = supported.sample_format();
+        let mut config = supported.config();
+        let convert = Convert::new(
+            (channels, rate),
+            (usize::from(config.channels), config.sample_rate),
+        );
+        let queued = usize::from(config.channels)
+            * usize::try_from(config.sample_rate / 2).unwrap_or(QUEUED);
         let samples = Arc::new(Mutex::new(VecDeque::new()));
-        let mut config = StreamConfig {
-            channels,
-            sample_rate: rate,
-            buffer_size: BufferSize::Fixed(FRAMES),
-        };
+        let frames = u32::try_from(u64::from(FRAMES) * u64::from(config.sample_rate) / 48_000)
+            .unwrap_or(FRAMES);
+        config.buffer_size = BufferSize::Fixed(frames);
         let stream = build(&device, &config, format, &samples, faults)
             .or_else(|source| {
                 if source.kind() != ErrorKind::UnsupportedConfig {
@@ -192,15 +187,83 @@ impl Speaker {
         Ok(Self {
             _stream: stream,
             samples,
+            convert,
+            queued,
         })
     }
 
-    fn push(&self, samples: &[i16]) {
+    fn push(&mut self, samples: &[i16]) {
+        let converted = self.convert.run(samples);
         if let Ok(mut queue) = self.samples.lock() {
-            queue.extend(samples);
-            let over = queue.len().saturating_sub(QUEUED);
+            queue.extend(converted);
+            let over = queue.len().saturating_sub(self.queued);
             queue.drain(..over);
         }
+    }
+}
+
+/// Turns the console's interleaved frames into the device's: its channels, by copying the
+/// ones both have, and its rate, by linear interpolation.
+#[derive(Debug)]
+struct Convert {
+    from_channels: usize,
+    to_channels: usize,
+    /// Console frames per device frame.
+    step: f64,
+    /// Where the next device frame falls after `previous`, in console frames.
+    position: f64,
+    previous: Vec<f32>,
+}
+
+impl Convert {
+    fn new((from_channels, from_rate): (usize, u32), (to_channels, to_rate): (usize, u32)) -> Self {
+        Self {
+            from_channels,
+            to_channels: to_channels.max(1),
+            step: f64::from(from_rate) / f64::from(to_rate.max(1)),
+            position: 0.0,
+            previous: vec![0.0; to_channels.max(1)],
+        }
+    }
+
+    fn run(&mut self, samples: &[i16]) -> Vec<f32> {
+        let mut out = Vec::new();
+        for frame in samples.chunks_exact(self.from_channels) {
+            let next = self.channels(frame);
+            while self.position < 1.0 {
+                #[allow(clippy::cast_possible_truncation, reason = "the weight is within 0..1")]
+                let weight = self.position as f32;
+                out.extend(
+                    self.previous
+                        .iter()
+                        .zip(&next)
+                        .map(|(before, after)| before + (after - before) * weight),
+                );
+                self.position += self.step;
+            }
+            self.position -= 1.0;
+            self.previous = next;
+        }
+        out
+    }
+
+    /// One console frame in the device's channels: a mono console fills every channel,
+    /// otherwise each channel takes the console's channel of the same place, or silence.
+    fn channels(&self, frame: &[i16]) -> Vec<f32> {
+        let sample = |index: usize| {
+            frame
+                .get(index)
+                .map_or(0.0, |value| <f32 as FromSample<i16>>::from_sample_(*value))
+        };
+        (0..self.to_channels)
+            .map(|channel| {
+                if self.from_channels == 1 {
+                    sample(0)
+                } else {
+                    sample(channel)
+                }
+            })
+            .collect()
     }
 }
 
@@ -208,9 +271,22 @@ fn build(
     device: &cpal::Device,
     config: &StreamConfig,
     format: SampleFormat,
-    samples: &Arc<Mutex<VecDeque<i16>>>,
+    samples: &Arc<Mutex<VecDeque<f32>>>,
     faults: &Arc<Mutex<Vec<String>>>,
 ) -> Result<Stream, cpal::Error> {
+    fn stream<T: SizedSample + FromSample<f32>>(
+        device: &cpal::Device,
+        config: &StreamConfig,
+        queued: Arc<Mutex<VecDeque<f32>>>,
+        errors: impl FnMut(cpal::Error) + Send + 'static,
+    ) -> Result<Stream, cpal::Error> {
+        device.build_output_stream(
+            *config,
+            move |data: &mut [T], _| fill(data, &queued),
+            errors,
+            None,
+        )
+    }
     let queued = Arc::clone(samples);
     let faults = Arc::clone(faults);
     let errors = move |error: cpal::Error| {
@@ -219,34 +295,30 @@ fn build(
         }
     };
     match format {
-        SampleFormat::I16 => device.build_output_stream(
-            *config,
-            move |data: &mut [i16], _| fill(data, &queued),
-            errors,
-            None,
-        ),
-        SampleFormat::F32 => device.build_output_stream(
-            *config,
-            move |data: &mut [f32], _| fill(data, &queued),
-            errors,
-            None,
-        ),
+        SampleFormat::I8 => stream::<i8>(device, config, queued, errors),
+        SampleFormat::I16 => stream::<i16>(device, config, queued, errors),
+        SampleFormat::I32 => stream::<i32>(device, config, queued, errors),
+        SampleFormat::U8 => stream::<u8>(device, config, queued, errors),
+        SampleFormat::U16 => stream::<u16>(device, config, queued, errors),
+        SampleFormat::U32 => stream::<u32>(device, config, queued, errors),
+        SampleFormat::F32 => stream::<f32>(device, config, queued, errors),
+        SampleFormat::F64 => stream::<f64>(device, config, queued, errors),
         _ => Err(cpal::Error::new(ErrorKind::UnsupportedConfig)),
     }
 }
 
 /// Fill one request with the next samples, in order, and silence where the
 /// queue ran dry.
-fn fill<T: SizedSample + FromSample<i16>>(data: &mut [T], samples: &Mutex<VecDeque<i16>>) {
+fn fill<T: SizedSample + FromSample<f32>>(data: &mut [T], samples: &Mutex<VecDeque<f32>>) {
     let Ok(mut queue) = samples.lock() else {
-        data.fill(T::from_sample(0));
+        data.fill(T::from_sample(0.0));
         return;
     };
     let mut taken = 0;
     for slot in data.iter_mut() {
         let sample = queue.get(taken).copied();
         taken += usize::from(sample.is_some());
-        *slot = T::from_sample(sample.unwrap_or(0));
+        *slot = T::from_sample(sample.unwrap_or(0.0));
     }
     queue.drain(..taken);
 }
@@ -268,17 +340,44 @@ mod tests {
     use std::sync::Mutex;
     use std::sync::atomic::{AtomicBool, Ordering};
 
-    use super::{Queue, State, fill};
+    use super::{Convert, Queue, State, fill};
 
     #[test]
     fn samples_play_in_order_and_silence_follows_an_empty_queue() {
-        let samples = Mutex::new(VecDeque::from(vec![1_i16, 2, 3, 4, 5, 6]));
-        let mut data = [0_i16; 6];
+        let samples = Mutex::new(VecDeque::from(vec![0.5_f32, -0.5, 1.0, -1.0]));
+        let mut data = [0.0_f32; 4];
         fill(&mut data, &samples);
-        assert_eq!(data, [1, 2, 3, 4, 5, 6], "every sample plays in order");
+        assert_eq!(data, [0.5, -0.5, 1.0, -1.0], "every sample plays in order");
         assert!(samples.lock().map_or(true, |queue| queue.is_empty()));
         fill(&mut data, &samples);
-        assert_eq!(data, [0; 6], "an empty queue is silence");
+        assert_eq!(data, [0.0; 4], "an empty queue is silence");
+    }
+
+    #[test]
+    fn the_sound_takes_the_device_rate_and_channels() {
+        let mut same = Convert::new((2, 48_000), (2, 48_000));
+        assert_eq!(
+            same.run(&[0, 0, 16_384, -16_384]).len(),
+            4,
+            "the same shape keeps every frame"
+        );
+        let mut slower = Convert::new((2, 48_000), (2, 44_100));
+        let second = vec![0_i16; 2 * 48_000];
+        let frames = slower.run(&second).len() / 2;
+        assert!(
+            (44_099..=44_101).contains(&frames),
+            "48 kHz becomes 44.1 kHz, got {frames}"
+        );
+        let mut wider = Convert::new((1, 48_000), (6, 48_000));
+        let out = wider.run(&[16_384, 16_384]);
+        assert_eq!(out.len(), 12, "a mono frame fills six channels");
+        assert!(out[6..].iter().all(|sample| (*sample - 0.5).abs() < 1e-3));
+        let mut narrower = Convert::new((2, 48_000), (1, 48_000));
+        assert_eq!(
+            narrower.run(&[0, 0, 16_384, -16_384]).len(),
+            2,
+            "stereo keeps its left on mono"
+        );
     }
 
     #[test]
