@@ -75,9 +75,9 @@ fn bind(source: &Path, ffmpeg: &Path, build: &Path, out: &Path) -> Result<()> {
         .allowlist_var("^CHIAKI_.*")
         .allowlist_type("^AVFrame$|^AVRational$|^AVPixelFormat$|^SwsContext$")
         .allowlist_function(
-            "^av_frame_(alloc|free|unref)$|^av_hwframe_transfer_data$|^sws_(getContext|scale|freeContext)$",
+            "^av_frame_(alloc|free|unref)$|^av_hwframe_transfer_data$|^av_log_set_level$|^sws_(getContext|scale|freeContext)$",
         )
-        .allowlist_var(r"^AV_PIX_FMT_\w+$|^SWS_BILINEAR$")
+        .allowlist_var(r"^AV_PIX_FMT_\w+$|^AV_LOG_QUIET$|^SWS_BILINEAR$")
         .generate()
         .map_err(|_| io::Error::other("bindgen could not read chiaki's headers"))?
         .write_to_file(out.join("chiaki.rs"))?;

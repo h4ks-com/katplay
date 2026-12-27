@@ -53,6 +53,9 @@ impl VideoDecoder {
         hardware: Option<&str>,
         on_picture: impl Fn() + Send + 'static,
     ) -> Result<Self> {
+        // FFmpeg writes its warnings to stderr, which is the terminal we draw on.
+        // SAFETY: setting the log level only stores a number.
+        unsafe { sys::av_log_set_level(sys::AV_LOG_QUIET) };
         let mut signal: Box<Box<dyn Fn() + Send>> = Box::new(Box::new(on_picture));
         let hardware = hardware
             .map(|name| c_string(name, "decoder name"))
