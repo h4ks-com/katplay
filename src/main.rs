@@ -6,6 +6,7 @@ mod chiaki;
 mod audio;
 mod console;
 mod library;
+mod look;
 mod pad;
 mod play;
 mod psn;
@@ -60,7 +61,9 @@ pub(crate) enum Error {
     Picture(String),
     #[error("{0}")]
     Console(String),
-    #[error("no console is registered as {0}: press r in the list to register it")]
+    #[error(
+        "no console is registered as {0}: select it in the list and press Enter to register it"
+    )]
     NotRegistered(String),
     #[error(
         "the console refused the registration: open Link Device again for a fresh code and check the account"

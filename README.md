@@ -48,17 +48,17 @@ Then run `katplay`.
 the arrow keys and press <kbd>Enter</kbd>.
 
 If you have not paired the console yet, katplay opens the registration form.
-On the console, open Settings, then Remote Play, then Link Device. Type the
-address and the 8-digit code that the console shows into the form. Then tell
-katplay which PSN account to register, in one of two ways: type the account's
-public online id, or sign in to PSN in a browser and paste the address of the
-page that PSN shows after you sign in. The console remembers the pairing, so
-you only register each console once.
+On a PS5, open Settings, then System, then Remote Play, then Link Device; on a
+PS4, open Settings, then Remote Play Connection Settings, then Add Device. Type
+the 8-digit code that the console shows into the form, then your PSN online id,
+and press <kbd>Enter</kbd>. You can also sign in to PSN in a browser and paste
+the address of the page that PSN shows after you sign in. The console
+remembers the pairing, so you only register each console once.
 
 In the list, press <kbd>w</kbd> to wake a console from rest mode,
-<kbd>x</kbd> to forget a console, and <kbd>Tab</kbd> to change the video
-quality. If you start playing a console that is in rest mode, katplay wakes it
-first.
+<kbd>x</kbd> to forget a console, <kbd>a</kbd> to add a console by its address
+when it does not show up, and <kbd>Tab</kbd> to change the video quality. If
+you start playing a console that is in rest mode, katplay wakes it first.
 
 ## Controls
 

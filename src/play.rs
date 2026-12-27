@@ -321,11 +321,20 @@ impl Play {
             .lock()
             .ok()
             .and_then(|faults| faults.first().cloned())
-            .map_or_else(
-                || "Press Esc to leave".to_owned(),
-                |fault| format!("no sound: {fault}"),
-            );
-        format!("{}  {}  {}  {}", self.name, quality, stage, fault)
+            .map(|fault| format!("  no sound: {fault}"))
+            .unwrap_or_default();
+        let controllers = match self.gamepads.as_slice() {
+            [] => "keyboard".to_owned(),
+            pads => pads
+                .iter()
+                .map(|pad| pad.name.as_str())
+                .collect::<Vec<_>>()
+                .join(", "),
+        };
+        format!(
+            "Esc open the menu   {}   {}   {}   {}{}",
+            self.name, quality, stage, controllers, fault
+        )
     }
 }
 

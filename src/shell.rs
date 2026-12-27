@@ -19,10 +19,10 @@ use katui::rt::tty::cell_size;
 use katui::rt::video::{self, ScaleGovernor};
 use katui::scene::CellSize;
 use katui::scene::placement::CellRect;
-use katui::ui::{Align, Element, Ui, UiOptions};
+use katui::ui::{Element, Length, Ui, UiOptions};
 use katui::widgets::{
-    Focus, TextField, Theme, button, focusable_button, hint, label, page, panel, primary_button,
-    text_field, title,
+    Focus, TextField, Theme, button, focusable_button, label, page, primary_button, text_field,
+    title,
 };
 
 use crate::chiaki::Log;
@@ -31,6 +31,7 @@ use crate::chiaki::registration::{Outcome, Registration as Pairing};
 use crate::chiaki::session::Event;
 use crate::console::{Console, Kind, Registration, Store};
 use crate::library::{self, Library, Row};
+use crate::look;
 use crate::play::{Play, Report, Stage};
 use crate::psn;
 use crate::register::{Account, By, Field, Register};
@@ -49,6 +50,7 @@ pub(crate) const FRAMES_PER_SECOND: u32 = 60;
 pub(crate) enum Action {
     Pick,
     Register,
+    AddByAddress,
     Forget,
     CancelForget,
     Wake,
@@ -57,7 +59,6 @@ pub(crate) enum Action {
     Focus(Field),
     Source(By),
     OpenSignIn,
-    LookUp,
     Link,
     Leave,
     Rest,
@@ -223,13 +224,14 @@ impl Shell {
             .iter()
             .find(|console| console.address == registration.host)
             .cloned();
-        let play = Play::start(
+        let mut play = Play::start(
             registration,
             self.settings,
             console.as_ref(),
             Arc::clone(&self.log),
             &waker,
         )?;
+        play.gamepads(self.held_pads.clone());
         self.play = Some(Box::new(play));
         self.screen = Screen::Play;
         self.releases_asked = false;
@@ -288,24 +290,6 @@ impl Shell {
 
     fn act(&mut self, action: Action) -> Control {
         match action {
-            Action::Pick => self.pick(),
-            Action::Register => {
-                let row = self.selected().filter(|row| !row.registered);
-                self.open_register(row.as_ref());
-            }
-            Action::Forget => self.forget(),
-            Action::CancelForget => {
-                if let Screen::Library(library) = &mut self.screen {
-                    library.cancel_forget();
-                }
-            }
-            Action::Wake => self.wake(),
-            Action::NextQuality => {
-                self.settings.quality = self.settings.quality.next();
-                if let Err(error) = self.settings.save(&self.store.settings_path()) {
-                    self.notice = Some(error.to_string());
-                }
-            }
             Action::Back => {
                 self.screen = Screen::Library(Library::default());
                 self.resize_library();
@@ -319,9 +303,37 @@ impl Shell {
             }
             Action::Keep => self.keep_playing(),
             Action::SubmitPin => self.submit_pin(),
-            form => self.form_action(form),
+            Action::Focus(_) | Action::Source(_) | Action::OpenSignIn | Action::Link => {
+                self.form_action(action);
+            }
+            list => self.list_action(list),
         }
         Control::Redraw
+    }
+
+    fn list_action(&mut self, action: Action) {
+        match action {
+            Action::Pick => self.pick(),
+            Action::Register => {
+                let row = self.selected().filter(|row| !row.registered);
+                self.open_register(row.as_ref());
+            }
+            Action::AddByAddress => self.open_register(None),
+            Action::Forget => self.forget(),
+            Action::CancelForget => {
+                if let Screen::Library(library) = &mut self.screen {
+                    library.cancel_forget();
+                }
+            }
+            Action::Wake => self.wake(),
+            Action::NextQuality => {
+                self.settings.quality = self.settings.quality.next();
+                if let Err(error) = self.settings.save(&self.store.settings_path()) {
+                    self.notice = Some(error.to_string());
+                }
+            }
+            _ => {}
+        }
     }
 
     fn form_action(&mut self, action: Action) {
@@ -345,21 +357,15 @@ impl Shell {
                     ));
                 }
             }
-            Action::LookUp => self.look_up(),
             Action::Link => self.link(),
             _ => {}
         }
     }
 
     fn open_register(&mut self, row: Option<&Row>) {
-        let console = row.and_then(|row| {
-            self.discovered
-                .iter()
-                .find(|console| console.name == row.name)
-        });
         let form = Register::new(
-            console.map(|console| console.address.clone()),
-            console.map_or(Kind::PS5, |console| console.kind),
+            row.map(|row| (row.name.clone(), row.address.clone())),
+            row.map_or(Kind::PS5, |row| row.kind),
         );
         self.screen = Screen::Register(Box::new(form));
     }
@@ -448,9 +454,11 @@ impl Shell {
         });
     }
 
+    /// Look the account up on a thread, since PSN takes a moment; the form registers once
+    /// it is found.
     fn look_up(&mut self) {
         let (account, told) = match (&mut self.screen, self.waker.clone()) {
-            (Screen::Register(form), told) => (form.lookup(), told),
+            (Screen::Register(form), told) => (form.register_after_lookup(), told),
             _ => return,
         };
         let Some(account) = account else {
@@ -469,6 +477,7 @@ impl Shell {
 
     fn link(&mut self) {
         let (request, told) = match (&mut self.screen, self.waker.clone()) {
+            (Screen::Register(form), _) if !form.has_account() => return self.look_up(),
             (Screen::Register(form), told) => (form.request(), told),
             _ => return,
         };
@@ -683,6 +692,9 @@ impl Shell {
             Told::Account(found) => {
                 if let Screen::Register(form) = &mut self.screen {
                     form.found(found);
+                    if form.take_register_after_lookup() {
+                        self.link();
+                    }
                 }
             }
             Told::Notice(notice) => self.notice = Some(notice),
@@ -783,42 +795,48 @@ impl Shell {
                 self.notice.as_deref(),
             ),
             Screen::Register(form) => form.view(),
-            Screen::Pin { typed, complaint } => page([panel(
+            Screen::Pin { typed, complaint } => look::screen(look::column(
                 [
                     title("Sign in to the console"),
                     label("Type the 4 digits of the account's sign-in PIN"),
-                    text_field(typed, "PIN", true),
+                    text_field(typed, "4 digits", true),
                 ]
                 .into_iter()
-                .chain(std::iter::once(complaint.as_ref().map_or_else(
-                    || hint("Press Enter to send it"),
-                    |complaint| label(complaint.clone()),
-                )))
-                .chain(std::iter::once(
-                    Element::row([
-                        primary_button("Send the PIN", Message::ask(Action::SubmitPin)),
-                        button("Leave the session", Message::ask(Action::Leave)),
-                    ])
-                    .gap(gap),
-                )),
-            )])
-            .align(Align::Center),
+                .chain(
+                    complaint
+                        .as_ref()
+                        .map(|complaint| look::problem(complaint.clone())),
+                )
+                .chain([Element::row([
+                    primary_button("Send the PIN", Message::ask(Action::SubmitPin)),
+                    button("Leave the session", Message::ask(Action::Leave)),
+                ])
+                .gap(gap)]),
+            )),
             Screen::Leave { choice, .. } => {
                 let actions = self.leave_choices().into_iter().map(|(action, text)| {
                     focusable_button(text, Message::ask(action), choice.is(action))
+                        .width(Length::Fill)
                 });
-                page([panel([
-                    title("Leave the session?"),
-                    Element::row(actions).gap(gap),
-                ])])
-                .align(Align::Center)
+                look::screen(look::column(
+                    [title("Leave the session?")]
+                        .into_iter()
+                        .chain(actions)
+                        .chain([look::keys(&[
+                            ("Up/Down", "choose"),
+                            ("Enter", "confirm"),
+                            ("Esc", "keep playing"),
+                        ])]),
+                ))
             }
-            Screen::Ended(why) => page([panel([
+            Screen::Ended(why) => look::screen(look::column([
                 title("The session ended"),
                 label(why.clone()),
-                button("Back to the consoles", Message::ask(Action::Back)),
-            ])])
-            .align(Align::Center),
+                Element::row([primary_button(
+                    "Back to the consoles",
+                    Message::ask(Action::Back),
+                )]),
+            ])),
             Screen::Play => page(std::iter::empty()),
         }
     }
@@ -841,7 +859,7 @@ impl Shell {
     }
 
     fn draw_widgets(&mut self, out: &mut Vec<u8>, size: CellSize) -> io::Result<()> {
-        let root = Theme::dark(self.cell).scope(|_| self.view());
+        let root = look::theme(self.cell).scope(|_| self.view());
         let rows = self.presenter.rows_shown(size.rows);
         let pixels = (
             u32::from(size.columns) * u32::from(self.cell.width),
@@ -1020,7 +1038,7 @@ mod tests {
         let mut driver = Headless::start(shell("list", vec![registration]), SIZE);
         assert!(frame(&mut driver) > 0, "the list goes out as a picture");
         driver.type_bytes(b"\x1b[B");
-        driver.type_bytes(b"r");
+        driver.type_bytes(b"a");
         assert!(frame(&mut driver) > 0, "the form draws");
         for key in [b"10.0.0.5".as_slice(), b"\r", b"12345678", b"\r"] {
             driver.type_bytes(key);
@@ -1074,7 +1092,7 @@ mod tests {
     fn a_refused_registration_says_what_to_do_and_a_notice_is_shown() {
         let mut driver = Headless::start(shell("refused", vec![]), SIZE);
         frame(&mut driver);
-        driver.type_bytes(b"r");
+        driver.type_bytes(b"a");
         let waker = driver.app().waker.clone().expect("the app started");
         waker.send(Message::told(Told::Registered(Outcome::Failed)));
         driver.deliver_messages();
@@ -1129,7 +1147,7 @@ mod tests {
         let rows = library::rows(std::slice::from_ref(&registration), &discovered);
         assert_eq!(rows.len(), 3);
         assert_eq!(rows[0].name, "PS5-123");
-        assert!(rows[0].registered && rows[0].detail.ends_with("in rest"));
+        assert!(rows[0].registered && rows[0].state == Some(State::Standby));
         assert_eq!(
             (rows[1].name.as_str(), rows[2].name.as_str()),
             ("PS5-111", "PS5-999"),

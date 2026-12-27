@@ -11,6 +11,7 @@ protocol.
 - `src/shell.rs`: the katui `App`: one loop at 60 fps that draws every screen
 - `src/library.rs`, `src/register.rs`: the console list and the registration
   form
+- `src/look.rs`: the colors and the pieces every screen shares
 - `src/play.rs`: a session: wake, connect, show pictures, send the controller
 - `src/pad.rs`: the controller made from keys and game controllers
 - `src/audio.rs`: the thread that owns the output device, and its queue
