@@ -30,7 +30,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: clippy, rustfmt
-      - uses: astral-sh/setup-uv@v7
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
       - uses: taiki-e/install-action@v2
         with:
           tool: just,cargo-deny,typos-cli
@@ -46,7 +46,7 @@ jobs:
       - if: runner.os == 'macOS'
         run: brew install cmake ninja git miniupnpc libevent opus json-c nasm protobuf openssl@3
       # the chiaki-ng checkout and the FFmpeg build `just chiaki` makes
-      - uses: actions/cache@v5
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: ~/.local/share/katplay
           key: chiaki-${{ runner.os }}-${{ hashFiles('justfile') }}
